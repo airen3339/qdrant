@@ -99,6 +99,32 @@ fn create_named_vector_reject_existing(config: VectorNameConfig) {
     assert_eq!(machine.state(), &state);
 }
 
+#[test]
+fn create_payload_index() {
+    let state = cluster_state(Vec::new());
+
+    let mut machine = fixture::state_machine(state);
+    let outcome = machine.apply(&create_payload_index_op("city", PayloadSchemaType::Keyword));
+
+    let ApplyOutcome::Accepted(actions) = outcome else {
+        panic!("creating payload index should be accepted, got {outcome:?}");
+    };
+
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::SetPayloadIndex { .. }],
+    ));
+
+    let schema = &machine
+        .state()
+        .collection(COLLECTION)
+        .expect("collection exists")
+        .payload_index_schema
+        .schema;
+
+    assert!(schema.contains_key(&"city".parse().expect("valid field name")));
+}
+
 fn cluster_state(vectors: Vec<(&str, VectorNameConfig)>) -> ClusterState {
     let vectors = vectors
         .into_iter()
@@ -136,4 +162,14 @@ fn sparse() -> VectorNameConfig {
         modifier: None,
         datatype: None,
     })
+}
+
+fn create_payload_index_op(field: &str, field_type: PayloadSchemaType) -> ConsensusOperations {
+    collection_meta_op(CollectionMetaOperations::CreatePayloadIndex(
+        CreatePayloadIndex {
+            collection_name: COLLECTION.to_string(),
+            field_name: field.parse().expect("valid field name"),
+            field_schema: PayloadFieldSchema::FieldType(field_type),
+        },
+    ))
 }
