@@ -3,6 +3,7 @@
 //! Generated collection config is fixed, except for the parts covered operations read:
 //! named vectors and payload index schema. Extend it when new operations read more.
 
+use std::collections::HashMap;
 use std::num::NonZeroU32;
 
 use collection::collection_state;
@@ -40,6 +41,37 @@ pub fn state_machine(state: ClusterState) -> ConsensusStateMachine {
             default_shard_transfer_method: None,
         },
     )
+}
+
+pub fn cluster_state(name: &str, state: collection_state::State) -> ClusterState {
+    ClusterState {
+        collections: HashMap::from([(name.into(), state)]),
+        ..Default::default()
+    }
+}
+
+pub fn collection_state(
+    vectors: Vec<(VectorNameBuf, VectorNameConfig)>,
+) -> collection_state::State {
+    let mut params = collection_params(VectorsConfig::Multi(Default::default()));
+
+    for (name, config) in vectors {
+        collection::collection::vector_name_schema::add_vector_to_config(
+            &mut params,
+            &name,
+            &config,
+        )
+        .expect("fixture vectors do not conflict");
+    }
+
+    collection_state::State {
+        config: collection_config(params),
+        shards: Default::default(),
+        resharding: None,
+        transfers: Default::default(),
+        shards_key_mapping: Default::default(),
+        payload_index_schema: Default::default(),
+    }
 }
 
 pub fn arb_state_and_operation() -> impl Strategy<Value = (ClusterState, ConsensusOperations)> {
